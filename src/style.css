@@ -42,6 +42,10 @@ img { display: block; max-width: 100%; }
   padding: 14px var(--pad);
   opacity: 0; transform: translateY(-12px);
 }
+/* over the black hero the bar blends into the scene instead of standing out as a light pill */
+.nav.on-hero { --nav-bg: transparent; --nav-fg: #f5f5f7; --nav-line: transparent; --cta-bg: #f5f5f7; --cta-fg: #1d1d1f; }
+.nav.on-hero .nav__inner { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.nav.on-hero .brand img { filter: none; }
 .nav.on-light { --nav-bg: rgba(22, 22, 24, .8); --nav-fg: #f5f5f7; --nav-line: rgba(255, 255, 255, .12); --cta-bg: #f5f5f7; --cta-fg: #1d1d1f; }
 .ready .nav { opacity: 1; transform: none; transition: opacity 1s var(--ease), transform .6s var(--ease), padding .5s var(--ease); }
 .nav__inner {

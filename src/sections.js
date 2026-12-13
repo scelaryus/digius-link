@@ -126,6 +126,7 @@ function onScroll() {
   let under = hero;
   for (const s of sheets) { const r = s.getBoundingClientRect(); if (r.top <= probe && r.bottom > probe) under = s; }
   nav.classList.toggle('on-light', under.classList.contains('sheet--light'));
+  nav.classList.toggle('on-hero', under === hero);
   const max = document.documentElement.scrollHeight - vh;
   nav.style.setProperty('--p', max > 0 ? (y / max).toFixed(4) : '0');
 
