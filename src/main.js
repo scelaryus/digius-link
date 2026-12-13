@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { buildEnvironment, buildBackdrop, buildFloor, buildStage, blobShadowTexture } from './scene.js';
+import { STUDIO_BG, buildEnvironment, buildBackdrop, buildFloor, buildStage, blobShadowTexture } from './scene.js';
 import { createCharger } from './products/charger.js';
 import { createFlashDrive } from './products/flashdrive.js';
 import { createMouse } from './products/mouse.js';
@@ -68,7 +68,7 @@ renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x000000, 0.045);
+scene.fog = new THREE.FogExp2(STUDIO_BG, 0.045);
 scene.environment = buildEnvironment(renderer);
 scene.environmentIntensity = 1.15;
 

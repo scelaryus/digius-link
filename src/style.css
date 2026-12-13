@@ -1,7 +1,7 @@
 :root {
-  --bg: #090512;
-  --bg-2: #120a22;
-  --bg-3: #180d2e;
+  --bg: #0c0818;
+  --bg-2: #120d22;
+  --bg-3: #1a1430;
   --ink: #f4f0ff;
   --muted: #b3a6d6;
   --dim: #8a7db0;
@@ -33,20 +33,26 @@ img { display: block; max-width: 100%; }
 .skip:focus { top: 16px; }
 
 /* ============================== HEADER ==============================
-   Monochrome frosted glass. It always takes the opposite tone of the section
-   underneath it: light glass over dark sections, dark glass over light ones. */
+   Brand-tinted frosted glass with the violet → magenta accent of the site.
+   Deep violet glass over dark sections, white glass over light ones, and no
+   glass at all over the hero so the bar floats on the 3D scene. */
 .nav {
-  --nav-bg: rgba(245, 245, 247, .86); --nav-fg: #1d1d1f; --nav-line: rgba(0, 0, 0, .08);
-  --cta-bg: #1d1d1f; --cta-fg: #fff;
+  --nav-bg: rgba(14, 7, 36, .72); --nav-fg: #f4f0ff; --nav-line: rgba(196, 170, 255, .18);
+  --nav-shadow: 0 14px 34px -16px rgba(0, 0, 0, .6);
+  --nav-accent: linear-gradient(90deg, #a855f7, #d946ef);
+  --cta-bg: #f5f5f7; --cta-fg: #1d1d1f;
   position: fixed; z-index: 50; top: 0; left: 0; right: 0;
   padding: 14px var(--pad);
   opacity: 0; transform: translateY(-12px);
 }
-/* over the black hero the bar blends into the scene instead of standing out as a light pill */
-.nav.on-hero { --nav-bg: transparent; --nav-fg: #f5f5f7; --nav-line: transparent; --cta-bg: #f5f5f7; --cta-fg: #1d1d1f; }
-.nav.on-hero .nav__inner { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.nav.on-hero .brand img { filter: none; }
-.nav.on-light { --nav-bg: rgba(22, 22, 24, .8); --nav-fg: #f5f5f7; --nav-line: rgba(255, 255, 255, .12); --cta-bg: #f5f5f7; --cta-fg: #1d1d1f; }
+.nav.on-hero { --nav-bg: transparent; --nav-line: transparent; --nav-shadow: none; }
+.nav.on-hero .nav__inner { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.nav.on-light {
+  --nav-bg: rgba(255, 255, 255, .8); --nav-fg: #140b26; --nav-line: rgba(124, 58, 237, .14);
+  --nav-shadow: 0 16px 36px -20px rgba(76, 29, 149, .45);
+  --nav-accent: linear-gradient(90deg, #7c3aed, #c026d3);
+  --cta-bg: #1d1d1f; --cta-fg: #fff;
+}
 .ready .nav { opacity: 1; transform: none; transition: opacity 1s var(--ease), transform .6s var(--ease), padding .5s var(--ease); }
 .nav__inner {
   position: relative; display: flex; align-items: center; gap: 28px;
@@ -56,21 +62,21 @@ img { display: block; max-width: 100%; }
   background: var(--nav-bg);
   border: 1px solid var(--nav-line);
   -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .35);
-  transition: background .45s var(--ease), color .45s var(--ease), border-color .45s, max-width .6s var(--ease), height .5s var(--ease);
+  box-shadow: var(--nav-shadow);
+  transition: background .45s var(--ease), color .45s var(--ease), border-color .45s, box-shadow .45s, max-width .6s var(--ease), height .5s var(--ease);
 }
 .nav.scrolled { padding-top: 10px; }
 .nav.scrolled .nav__inner { height: 52px; }
 .brand { display: flex; align-items: center; flex: none; }
-.brand img { height: 40px; width: auto; transition: height .5s var(--ease), filter .45s var(--ease); filter: invert(1); } /* white logo, inverted to near-black on light glass */
-.nav.on-light .brand img { filter: none; }
+.brand img { height: 40px; width: auto; transition: height .5s var(--ease), filter .45s var(--ease); } /* white logo, inverted to near-black on light glass */
+.nav.on-light .brand img { filter: invert(1); }
 .nav.scrolled .brand img { height: 34px; }
 
 .nav__links { display: flex; align-self: stretch; gap: 2px; margin-left: auto; font-size: 13.5px; letter-spacing: -.005em; }
 .nav__links a { position: relative; display: flex; align-items: center; padding: 0 13px; opacity: .72; transition: opacity .3s; }
 .nav__links a::after {
   content: ""; position: absolute; left: 13px; right: 13px; bottom: 13px; height: 1.5px; border-radius: 2px;
-  background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .45s var(--ease);
+  background: var(--nav-accent); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--ease);
 }
 .nav__links a:hover { opacity: 1; }
 .nav__links a.active { opacity: 1; font-weight: 500; }
@@ -139,7 +145,7 @@ img { display: block; max-width: 100%; }
   position: sticky; top: 0; z-index: 0;
   height: 100svh; min-height: 640px;
   overflow: hidden; isolation: isolate;
-  background: #000;
+  background: var(--bg);
 }
 #stage {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -151,8 +157,8 @@ img { display: block; max-width: 100%; }
 .hero__vignette {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, 0) 16%),
-    linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .92) 18%, rgba(0, 0, 0, .55) 30%, rgba(0, 0, 0, 0) 44%);
+    linear-gradient(180deg, rgba(12, 8, 24, .5) 0%, rgba(12, 8, 24, 0) 16%),
+    linear-gradient(0deg, var(--bg) 0%, rgba(12, 8, 24, .92) 18%, rgba(12, 8, 24, .55) 30%, rgba(12, 8, 24, 0) 44%);
 }
 
 /* screen-space continuation of the 3D light cone: positioned every frame from the
@@ -304,7 +310,7 @@ img { display: block; max-width: 100%; }
   .nav__burger { margin-left: auto; }
   .nav__inner { height: 52px; }
   .brand img { height: 34px; }
-  .hero__vignette { background: linear-gradient(180deg, rgba(0, 0, 0, .5) 0%, rgba(0, 0, 0, 0) 14%), linear-gradient(0deg, #000 0%, rgba(0, 0, 0, .9) 24%, rgba(0, 0, 0, .5) 38%, rgba(0, 0, 0, 0) 52%); }
+  .hero__vignette { background: linear-gradient(180deg, rgba(12, 8, 24, .5) 0%, rgba(12, 8, 24, 0) 14%), linear-gradient(0deg, var(--bg) 0%, rgba(12, 8, 24, .9) 24%, rgba(12, 8, 24, .5) 38%, rgba(12, 8, 24, 0) 52%); }
   .hero__copy { bottom: 44px; width: calc(100% - 40px); }
   .title { font-size: clamp(22px, 6.2vw, 30px); }
   .eyebrow { margin-bottom: 12px; font-size: 10px; }

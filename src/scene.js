@@ -41,6 +41,10 @@ export function buildEnvironment(renderer) {
 }
 
 /** Gradient sky dome with a violet glow behind the products. */
+// Studio backdrop colour: a violet-tinted black in the site's palette rather than pure black.
+// Value is pre tone-mapping, tuned so the rendered pixels match the page's --bg (#0c0818).
+export const STUDIO_BG = new THREE.Color(0x1a1527);
+
 export function buildBackdrop() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -48,6 +52,7 @@ export function buildBackdrop() {
     uniforms: {
       uGlowDir: { value: new THREE.Vector3(0.2, 0.05, -1).normalize() },
       uTime: { value: 0 },
+      uBg: { value: STUDIO_BG },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -59,13 +64,14 @@ export function buildBackdrop() {
     fragmentShader: /* glsl */ `
       uniform vec3 uGlowDir;
       uniform float uTime;
+      uniform vec3 uBg;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vDir);
         float g = max(dot(d, normalize(uGlowDir)), 0.0);
-        // pitch-black studio: no tinted wash behind the products
-        vec3 col = vec3(0.0);
+        // flat brand-tinted studio: no wash behind the products
+        vec3 col = uBg;
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -97,7 +103,7 @@ export function buildFloor(renderer) {
   const overlay = new THREE.Mesh(
     new THREE.CircleGeometry(40, 96),
     new THREE.MeshStandardMaterial({
-      color: 0x000000,
+      color: STUDIO_BG,
       roughness: 0.6,
       metalness: 0.1,
       transparent: true,
