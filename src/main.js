@@ -1,0 +1,413 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { buildEnvironment, buildBackdrop, buildFloor, buildStage, blobShadowTexture } from './scene.js';
+import { createCharger } from './products/charger.js';
+import { createFlashDrive } from './products/flashdrive.js';
+import { createMouse } from './products/mouse.js';
+import { createCable } from './products/cable.js';
+
+const PRODUCTS = [
+  {
+    make: createCharger,
+    cat: 'Manufacturation',
+    name: 'Chargeurs USB',
+    size: 1.95,
+    pose: [0.1, 0, -0.16],
+    spin: 0.55,
+  },
+  {
+    make: createFlashDrive,
+    cat: 'Manufacturation',
+    name: 'Clés USB',
+    size: 2.3,
+    pose: [0.55, 0, 0.32],
+    spin: 0.45,
+  },
+  {
+    make: createMouse,
+    cat: 'Manufacturation',
+    name: 'Souris',
+    size: 1.9,
+    pose: [0.42, 0, 0.08],
+    spin: 0.4,
+  },
+  {
+    make: createCable,
+    cat: 'Manufacturation',
+    name: 'Câbles USB',
+    size: 2.1,
+    pose: [0.2, 0, 0.1],
+    spin: 0.4,
+  },
+];
+
+const hero = document.querySelector('.hero');
+const shaft = document.getElementById('shaft');
+const canvas = document.getElementById('stage');
+const params = new URLSearchParams(location.search);
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------------------------------------------------------------- renderer
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('loader').classList.add('done');
+  document.body.classList.add('ready');
+  throw e;
+}
+const DPR = Math.min(window.devicePixelRatio, 2);
+renderer.setPixelRatio(DPR);
+renderer.setSize(hero.clientWidth, hero.clientHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000000, 0.045);
+scene.environment = buildEnvironment(renderer);
+scene.environmentIntensity = 1.15;
+
+const camera = new THREE.PerspectiveCamera(30, hero.clientWidth / hero.clientHeight, 0.1, 200);
+
+const backdrop = buildBackdrop();
+scene.add(backdrop);
+const floor = buildFloor(renderer);
+scene.add(floor);
+
+// ---------------------------------------------------------------- lights
+const key = new THREE.DirectionalLight(0xfbf8ff, 1.7);
+key.position.set(-6, 5.5, 3);
+scene.add(key, key.target);
+
+const rimViolet = new THREE.SpotLight(0xa855f7, 40, 0, 0.7, 1.0, 2);
+rimViolet.position.set(-4.5, 1.5, -3.5);
+scene.add(rimViolet, rimViolet.target);
+
+const rimMagenta = new THREE.SpotLight(0xe879f9, 18, 0, 0.7, 1.0, 2);
+rimMagenta.position.set(4.6, 1.3, -3.2);
+scene.add(rimMagenta, rimMagenta.target);
+
+const under = new THREE.PointLight(0x8b5cf6, 1.2, 6, 2);
+const fill = new THREE.DirectionalLight(0xd6ecff, 0.75);
+fill.position.set(6, 3, 6);
+scene.add(fill);
+scene.add(under);
+
+scene.add(new THREE.HemisphereLight(0xb9a8f0, 0x1a0f2e, 0.7));
+
+// ---------------------------------------------------------------- carousel
+const carousel = new THREE.Group();
+scene.add(carousel);
+const stage = buildStage();
+scene.add(stage);
+stage.visible = false; // no pedestal: the products float on their own
+const beam = stage.userData.beam;
+stage.remove(beam);
+scene.add(beam);
+beam.visible = false; // no visible light cone: studio lighting, not a stage spot
+const BEAM_LEN = beam.geometry.parameters.height;
+const beamSrc = new THREE.Vector3();
+const beamDst = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _dir = new THREE.Vector3();
+const _p = new THREE.Vector3();
+
+const shadowTex = blobShadowTexture();
+const N = PRODUCTS.length;
+const items = PRODUCTS.map((def, i) => {
+  const obj = def.make();
+  const slot = new THREE.Group();
+  const spinner = new THREE.Group();
+  const pose = new THREE.Group();
+  pose.rotation.set(...def.pose);
+
+  // fit + centre the model on its own pivot
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj.userData.fitTarget || obj);
+  const sz = box.getSize(new THREE.Vector3());
+  const ctr = box.getCenter(new THREE.Vector3());
+  const s = def.size / Math.max(sz.x, sz.y, sz.z);
+  obj.scale.setScalar(s);
+  obj.position.copy(ctr).multiplyScalar(-s);
+
+  // slot (position, wobble) -> pose (fixed hero tilt) -> spinner (turntable) -> model
+  spinner.add(obj);
+  pose.add(spinner);
+  slot.add(pose);
+  carousel.add(slot);
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.6),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.renderOrder = 2;
+  scene.add(shadow);
+
+  return { def, obj, slot, spinner, shadow, phase: i * 1.7, spinAngle: params.has("a") ? Number(params.get("a")) : i * 0.9 };
+});
+
+// ---------------------------------------------------------------- carousel path
+// Coverflow-style 3D arc: featured product in front, previous one receding left,
+// next one receding right, the rest shrinking away behind. Offsets from the
+// featured slot, keyed at k = -2..2 and interpolated with a Catmull-Rom spline.
+// Hero product composition: one large featured model in front, the previous and next
+// ones smaller and set back on either side, the fourth hidden behind (k = -2 and +2 are
+// the same spot so the loop never jumps).
+const KEYS = [
+  { x: 0, z: -5.5, y: 1.9, s: 0 },
+  { x: -2.75, z: -2.4, y: 1.55, s: 0.52 },
+  { x: 0, z: 0.7, y: 1.3, s: 1.12 },
+  { x: 2.75, z: -2.4, y: 1.25, s: 0.52 },
+  { x: 0, z: -5.5, y: 1.9, s: 0 },
+];
+const KEYS_MOBILE = [
+  { x: 0, z: -5, y: 1.9, s: 0 },
+  { x: -1.6, z: -2.6, y: 2.0, s: 0.45 },
+  { x: 0, z: 0.5, y: 1.3, s: 1.15 },
+  { x: 1.6, z: -2.6, y: 1.8, s: 0.45 },
+  { x: 0, z: -5, y: 1.9, s: 0 },
+];
+const _cr = (p0, p1, p2, p3, f) =>
+  0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+const _out = { x: 0, y: 0, z: 0, s: 0 };
+function sampleKeys(keys, k) {
+  const u = THREE.MathUtils.clamp(k + 2, 0, 4);
+  const seg = Math.min(3, Math.floor(u));
+  const f = u - seg;
+  const a = keys[Math.max(0, seg - 1)], b = keys[seg], c = keys[seg + 1], d = keys[Math.min(4, seg + 2)];
+  for (const key of ['x', 'y', 'z', 's']) _out[key] = _cr(a[key], b[key], c[key], d[key], f);
+  _out.s = Math.max(0, _out.s);
+  return _out;
+}
+
+// ---------------------------------------------------------------- layout
+const layout = { mobile: false, cx: 1.75, frontZ: 0.6, camPos: new THREE.Vector3(), look: new THREE.Vector3() };
+function applyLayout() {
+  const w = hero.clientWidth;
+  const h = hero.clientHeight;
+  const mobile = w < 900;
+  camera.aspect = w / h;
+  camera.fov = mobile ? 38 : 30;
+  layout.mobile = mobile;
+  layout.cx = 0; // centred, Apple-style: the product sits under the headline
+  layout.camPos.set(0, mobile ? 2.0 : 1.9, mobile ? 12 : 10.6);
+  layout.look.set(0, 1.4, 0);
+  // straight-on view; the image is shifted up so the product owns the upper part of the
+  // screen and the copy sits below it
+  camera.setViewOffset(w, h, 0, h * (mobile ? 0.09 : 0.18), w, h);
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  bloom.setSize(w, h);
+  const mirror = floor.userData.mirror;
+  mirror.getRenderTarget().setSize(Math.round(w * DPR * 0.6), Math.round(h * DPR * 0.6));
+}
+
+// ---------------------------------------------------------------- post
+const rt = new THREE.WebGLRenderTarget(hero.clientWidth * DPR, hero.clientHeight * DPR, {
+  type: THREE.HalfFloatType,
+  samples: 4,
+});
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(DPR);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(hero.clientWidth, hero.clientHeight), 0.06, 0.3, 1.6);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+applyLayout();
+window.addEventListener('resize', applyLayout);
+
+// ?p=2 opens on a given product, ?still pauses autoplay (handy for reviews / screenshots)
+let target = Number(params.get('p')) || 0; // continuous carousel index
+let current = target; // eased index
+let shown = -1;
+const still = params.has('still');
+
+const AUTOPLAY = 6000;
+let autoT = 0;
+let hovering = false;
+function go(step) {
+  target = Math.round(target) + step;
+  autoT = 0;
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') go(1);
+  if (e.key === 'ArrowLeft') go(-1);
+});
+
+// pointer: parallax + drag to rotate
+const pointer = new THREE.Vector2();
+const pointerEased = new THREE.Vector2();
+let drag = null;
+canvas.addEventListener('pointermove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+  if (drag) {
+    const dx = e.clientX - drag.x;
+    target = drag.start - dx / 260;
+    autoT = 0;
+  }
+});
+canvas.addEventListener('pointerdown', (e) => {
+  drag = { x: e.clientX, start: target };
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.add('dragging');
+});
+const endDrag = () => {
+  if (!drag) return;
+  drag = null;
+  target = Math.round(target);
+  canvas.classList.remove('dragging');
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+hero.addEventListener('pointerenter', () => (hovering = true));
+hero.addEventListener('pointerleave', () => {
+  hovering = false;
+  pointer.set(0, 0);
+});
+
+// ---------------------------------------------------------------- loop
+const timer = new THREE.Timer();
+let intro = 0;
+const tmp = new THREE.Vector3();
+let visible = true;
+new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(hero);
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  timer.update(now);
+  if (!visible || (window.__heroProgress || 0) >= 0.999) {
+    return;
+  }
+  const dt = Math.min(timer.getDelta(), 1 / 20);
+  const t = timer.getElapsed();
+  intro = Math.min(1, t / 2.6);
+  const introE = 1 - Math.pow(1 - intro, 4);
+
+  // autoplay
+  if (!drag && !reduceMotion && !still) {
+    autoT += dt * 1000 * (hovering ? 0.35 : 1);
+    if (autoT > AUTOPLAY) go(1);
+  }
+
+  // ease carousel
+  current += (target - current) * (1 - Math.exp(-dt * (drag ? 14 : 3.6)));
+
+  const front = tmp.set(layout.cx, 0, layout.frontZ);
+  stage.position.copy(front);
+  under.position.set(front.x, 0.35, front.z);
+  rimViolet.target.position.set(front.x, 1.2, front.z);
+  rimMagenta.target.position.set(front.x, 1.2, front.z);
+
+  const keys = layout.mobile ? KEYS_MOBILE : KEYS;
+  items.forEach((it, i) => {
+    // signed offset from the featured slot, wrapped to (-N/2, N/2]
+    let k = (((i - current) % N) + N) % N;
+    if (k > N / 2) k -= N;
+    const p = sampleKeys(keys, k);
+    const fr = Math.max(0, 1 - Math.abs(k)); // 1 when featured
+    const bob = Math.sin(t * 1.1 + it.phase) * 0.06 * (0.5 + fr);
+    const rise = (1 - introE) * (1.6 + i * 0.35);
+    const x = front.x + p.x;
+    const z = front.z + p.z;
+    it.slot.position.set(x, p.y + bob - rise, z);
+    const sc = p.s * (0.55 + 0.45 * introE);
+    it.slot.scale.setScalar(Math.max(sc, 1e-4));
+    it.slot.visible = sc > 0.01;
+    it.slot.rotation.x = Math.sin(t * 0.7 + it.phase) * 0.05;
+    it.slot.rotation.z = Math.cos(t * 0.55 + it.phase) * 0.04;
+
+    it.spinAngle += dt * it.def.spin * (reduceMotion || params.has("a") ? 0 : 1) * (0.6 + 0.4 * fr);
+    it.spinner.rotation.y = it.spinAngle + k * 0.6;
+
+    it.shadow.visible = it.slot.visible;
+    it.shadow.position.set(x, 0.008, z);
+    it.shadow.scale.setScalar(sc * (1.2 - (p.y - 1) * 0.3));
+    it.shadow.material.opacity = Math.min(1, p.s * 1.4) * (0.35 + 0.4 * fr) * introE;
+  });
+
+  // flash drive cap breathes away from the plug
+  const cap = items[1].obj.userData.cap;
+  if (cap) {
+    const b = cap.userData.base;
+    cap.position.x = b.pos.x + Math.sin(t * 0.9) * 2.2;
+    cap.rotation.y = b.rot.y + Math.sin(t * 0.9) * 0.08;
+  }
+  // mouse wheel spins slowly
+  const wheel = items[2].obj.userData.wheel;
+  if (wheel) wheel.rotation.z -= dt * 1.4;
+
+  // stage glow pulses
+  const s = stage.userData;
+  s.ring.material.color.setRGB(0.75, 0.45, 1.5);
+  s.ring.scale.setScalar(0.92 + 0.08 * introE);
+  s.ring2.rotation.z = t * 0.2;
+  s.pool.material.opacity = introE * 0.35;
+  beam.material.uniforms.uTime.value = t;
+  beam.material.uniforms.uIntensity.value = introE;
+  backdrop.material.uniforms.uTime.value = t;
+
+  // camera: intro dolly + pointer parallax
+  pointerEased.lerp(pointer, 1 - Math.exp(-dt * 3));
+  const cp = layout.camPos;
+  camera.position.set(
+    cp.x + pointerEased.x * 0.55,
+    cp.y + pointerEased.y * 0.3 + (1 - introE) * 0.6,
+    cp.z + (1 - introE) * 3.5
+  );
+  camera.lookAt(layout.look.x + pointerEased.x * 0.12, layout.look.y, layout.look.z);
+  if (params.has('cam')) {
+    // review helper: ?cam=x,y,z,lookX,lookY,lookZ
+    const c = params.get('cam').split(',').map(Number);
+    camera.position.set(c[0], c[1], c[2]);
+    camera.lookAt(c[3], c[4], c[5]);
+  }
+  backdrop.position.copy(camera.position);
+  backdrop.material.uniforms.uGlowDir.value
+    .set(front.x - 1.4, 2.2, front.z - 6)
+    .sub(camera.position)
+    .normalize();
+
+  // raking light: from upper-left, across the headline, onto the featured product
+  const mobile = layout.cx === 0;
+  beamSrc.set(front.x + (mobile ? -3.2 : -7.2), mobile ? 7.4 : 4.9, front.z + (mobile ? -1.5 : -2.2));
+  beamDst.set(front.x, 0.05, front.z);
+  _dir.subVectors(beamSrc, beamDst);
+  const len = _dir.length();
+  beam.position.addVectors(beamSrc, beamDst).multiplyScalar(0.5);
+  beam.quaternion.setFromUnitVectors(_up, _dir.normalize());
+  beam.scale.set(1, len / BEAM_LEN, 1);
+  key.position.set(front.x - 4, 6.5, front.z + 7);
+  key.target.position.set(front.x, 1.1, front.z);
+
+  // project the beam to screen so the CSS shaft lights the title in the same direction
+  const w = hero.clientWidth, h = hero.clientHeight;
+  _p.copy(beamSrc).project(camera);
+  const sx = ((_p.x + 1) / 2) * w, sy = ((1 - _p.y) / 2) * h;
+  _p.copy(beamDst).setY(1.1).project(camera);
+  const tx = ((_p.x + 1) / 2) * w, ty = ((1 - _p.y) / 2) * h;
+  shaft.style.setProperty('--sx', sx.toFixed(1) + 'px');
+  shaft.style.setProperty('--sy', sy.toFixed(1) + 'px');
+  shaft.style.setProperty('--ang', Math.atan2(ty - sy, tx - sx).toFixed(4) + 'rad');
+  shaft.style.setProperty('--len', Math.hypot(tx - sx, ty - sy).toFixed(1) + 'px');
+  shaft.style.setProperty('--wid', (h * (mobile ? 0.5 : 0.78)).toFixed(1) + 'px');
+
+  composer.render(dt);
+}
+
+// ---------------------------------------------------------------- go
+// compile everything before revealing to avoid hitches
+renderer.compile(scene, camera);
+requestAnimationFrame(() => {
+  document.getElementById('loader').classList.add('done');
+  document.body.classList.add('ready');
+  timer.reset();
+  requestAnimationFrame(frame);
+});
