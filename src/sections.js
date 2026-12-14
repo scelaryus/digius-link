@@ -117,66 +117,93 @@ const sections = navLinks.map((a) => $(a.getAttribute('href')));
 const menuLinks = $$('#mobile-menu nav a');
 let menuOpen = false;
 
+// Phones/tablets: the sheet "rise" and the pinned services frame are switched off in
+// CSS there, so skip the work that drives them.
+const compact = window.matchMedia('(max-width: 900px), (pointer: coarse)');
+// only touch the DOM when a value actually changes: a write, even of the same value,
+// can invalidate style for the whole subtree
+const last = new WeakMap();
+function setVar(el, name, v) {
+  let m = last.get(el);
+  if (!m) last.set(el, (m = {}));
+  if (m[name] === v) return;
+  m[name] = v;
+  el.style.setProperty(name, v);
+}
+
 function onScroll() {
   const vh = window.innerHeight;
   const y = window.scrollY;
-  nav.classList.toggle('scrolled', y > 24);
-  // which layer sits under the bar? the last one (in stacking order) that spans its middle line
+  const small = compact.matches;
+
+  // ---- read phase: every layout query first, so the browser lays out once per frame
   const probe = 34;
   let under = hero;
   for (const s of sheets) { const r = s.getBoundingClientRect(); if (r.top <= probe && r.bottom > probe) under = s; }
-  nav.classList.toggle('on-light', under.classList.contains('sheet--light'));
-  nav.classList.toggle('on-hero', under === hero);
   const max = document.documentElement.scrollHeight - vh;
-  nav.style.setProperty('--p', max > 0 ? (y / max).toFixed(4) : '0');
-
-  // hero hand-off (0 at top, 1 when fully covered)
-  const hp = Math.min(1, Math.max(0, y / vh));
-  hero.style.setProperty('--hp', hp.toFixed(3));
-  hero.classList.toggle('leaving', hp > 0.001);
-  window.__heroProgress = hp;
-
-  if (reduce) return;
-
-  // sheets rise into place as their top edge enters
-  sheets.forEach((s) => {
-    const top = s.getBoundingClientRect().top;
-    const p = Math.min(1, Math.max(0, (vh - top) / (vh * 0.55)));
-    s.style.setProperty('--in', p.toFixed(3));
-  });
-
-  // reading light: words light up as the passage crosses the viewport
-  scrubs.forEach((el) => {
-    const r = el.getBoundingClientRect();
-    const p = Math.min(1, Math.max(0, (vh * 0.85 - r.top) / (r.height + vh * 0.35)));
-    const words = el.children;
-    const lit = Math.round(p * words.length * 1.05);
-    for (let i = 0; i < words.length; i++) words[i].classList.toggle('lit', i < lit);
-  });
-
-  // parallax photos
-  parallax.forEach((img) => {
-    const r = img.parentElement.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > vh) return;
-    const c = (r.top + r.height / 2 - vh / 2) / vh;
-    img.style.transform = `translateY(${(-c * Number(img.dataset.parallax) * 100).toFixed(2)}%) scale(1.18)`;
-  });
-
-  // pinned services frame follows whichever article is crossing the middle
+  const motion = !reduce;
+  const sheetTops = motion && !small ? sheets.map((s) => s.getBoundingClientRect().top) : null;
+  const scrubRects = motion ? scrubs.map((el) => el.getBoundingClientRect()) : null;
+  const parRects = motion ? parallax.map((img) => img.parentElement.getBoundingClientRect()) : null;
   let best = activeStation;
-  stations.forEach((s, i) => {
-    const r = s.getBoundingClientRect();
-    if (r.top < vh * 0.55 && r.bottom > vh * 0.45) best = i;
-  });
-  if (best >= 0) setStation(best);
-
-  // active nav link
+  if (!small) {
+    stations.forEach((s, i) => {
+      const r = s.getBoundingClientRect();
+      if (r.top < vh * 0.55 && r.bottom > vh * 0.45) best = i;
+    });
+  }
   let current = -1;
   sections.forEach((sec, i) => {
     if (sec && sec.getBoundingClientRect().top < vh * 0.45) current = i;
   });
+
+  // ---- write phase
+  nav.classList.toggle('scrolled', y > 24);
+  nav.classList.toggle('on-light', under.classList.contains('sheet--light'));
+  nav.classList.toggle('on-hero', under === hero);
+  setVar(nav, '--p', max > 0 ? (y / max).toFixed(3) : '0');
+
+  // hero hand-off (0 at top, 1 when fully covered)
+  const hp = Math.min(1, Math.max(0, y / vh));
+  setVar(hero, '--hp', hp.toFixed(3));
+  hero.classList.toggle('leaving', hp > 0.001);
+  window.__heroProgress = hp;
+
   navLinks.forEach((a, i) => a.classList.toggle('active', i === current));
   menuLinks.forEach((a, i) => a.classList.toggle('active', i === current));
+  if (best >= 0) setStation(best);
+
+  if (!motion) return;
+
+  // sheets rise into place as their top edge enters (desktop only)
+  if (sheetTops) {
+    sheets.forEach((s, i) => {
+      const p = Math.min(1, Math.max(0, (vh - sheetTops[i]) / (vh * 0.55)));
+      setVar(s, '--in', p.toFixed(3));
+    });
+  }
+
+  // reading light: words light up as the passage crosses the viewport
+  scrubs.forEach((el, k) => {
+    const r = scrubRects[k];
+    // starts as soon as the passage enters the screen and is fully lit by the time its
+    // middle reaches ~60% of the screen (tall passages on phones no longer need a long scroll)
+    const p = Math.min(1, Math.max(0, (vh * 0.98 - r.top) / (r.height * 0.5 + vh * 0.32)));
+    const words = el.children;
+    const lit = Math.round(p * words.length * 1.05);
+    if (el._lit === lit) return;
+    el._lit = lit;
+    for (let i = 0; i < words.length; i++) words[i].classList.toggle('lit', i < lit);
+  });
+
+  // parallax photos
+  parallax.forEach((img, k) => {
+    const r = parRects[k];
+    if (r.bottom < 0 || r.top > vh) return;
+    const c = (r.top + r.height / 2 - vh / 2) / vh;
+    const t = `translateY(${(-c * Number(img.dataset.parallax) * 100).toFixed(1)}%) scale(1.18)`;
+    if (img._t !== t) img.style.transform = img._t = t;
+  });
 }
 let ticking = false;
 window.addEventListener(
@@ -259,4 +286,14 @@ form.addEventListener('submit', (e) => {
   const body = `Nom : ${data.name.trim()}\nAdresse e-mail : ${data.email.trim()}\nNuméro de téléphone : ${data.phone.trim() || '-'}\n\n${data.message.trim()}`;
   window.location.href = `mailto:${TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   status.textContent = `Votre messagerie s’ouvre avec le message prêt à envoyer. Sinon, écrivez-nous à ${TO}.`;
+});
+
+// ---------------------------------------------------------------- 3D hero
+// Loaded separately: if WebGL is missing or the scene fails, the rest of the page
+// (reveals, scroll effects, menu, form) keeps working and the hero shows its copy
+// on the plain background.
+import('./main.js').catch((err) => {
+  console.error('3D hero unavailable:', err);
+  document.getElementById('loader')?.classList.add('done');
+  document.body.classList.add('ready', 'no-webgl');
 });

@@ -81,11 +81,12 @@ export function buildBackdrop() {
 }
 
 /** Mirror floor dimmed by a radial overlay so reflections fade out with distance. */
-export function buildFloor(renderer) {
+export function buildFloor(renderer, { lite = false } = {}) {
   const group = new THREE.Group();
   const dpr = Math.min(window.devicePixelRatio, 2);
   const mirror = new Reflector(new THREE.CircleGeometry(40, 96), {
     clipBias: 0.003,
+    multisample: lite ? 0 : 4, // the low-res mobile reflection is soft anyway
     textureWidth: Math.round(window.innerWidth * dpr * 0.6),
     textureHeight: Math.round(window.innerHeight * dpr * 0.6),
     color: 0x8c8c90,

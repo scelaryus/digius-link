@@ -1,0 +1,15 @@
+{
+  "name": "Digius Link Algeria",
+  "short_name": "Digius Link",
+  "description": "Fabrication et assemblage de produits informatiques et électroniques, et sous-traitance industrielle.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#0c0818",
+  "theme_color": "#0c0818",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

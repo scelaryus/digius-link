@@ -323,6 +323,15 @@ img { display: block; max-width: 100%; }
   .scroll-hint { display: none; }
 }
 
+/* phones/tablets: a live backdrop blur under a fixed bar re-blurs the page on every
+   scroll frame; a near-opaque bar looks the same and costs nothing */
+@media (max-width: 900px), (pointer: coarse) {
+  .nav { --nav-bg: rgba(14, 7, 36, .94); }
+  .nav.on-light { --nav-bg: rgba(255, 255, 255, .96); }
+  .nav.on-hero { --nav-bg: transparent; }
+  .nav__inner { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .hero__copy > *, .product, .scroll-hint, .nav { transition: none; }
