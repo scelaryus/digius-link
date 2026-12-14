@@ -9,6 +9,7 @@ import { createCharger } from './products/charger.js';
 import { createFlashDrive } from './products/flashdrive.js';
 import { createMouse } from './products/mouse.js';
 import { createCable } from './products/cable.js';
+import { createPowerCord } from './products/powercord.js';
 
 const PRODUCTS = [
   {
@@ -41,6 +42,14 @@ const PRODUCTS = [
     name: 'Câbles USB',
     size: 2.1,
     pose: [0.2, 0, 0.1],
+    spin: 0.4,
+  },
+  {
+    make: createPowerCord,
+    cat: 'Manufacturation',
+    name: 'Câbles d’alimentation',
+    size: 2.2,
+    pose: [0.15, 0, 0.05],
     spin: 0.4,
   },
 ];
