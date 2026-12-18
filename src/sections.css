@@ -69,6 +69,9 @@ strong { color: #fff; font-weight: 600; }
 [data-reveal="mask"].in { clip-path: inset(0 0 0 0 round 28px); }
 [data-reveal="mask"] img { transform: scale(1.25); transition: transform 1.8s var(--ease); }
 [data-reveal="mask"].in img { transform: scale(1.08); }
+/* parallax photos get a new inline transform every scroll frame: a transition here would
+   restart on each write and keep the photo chasing the scroll (and the GPU busy) */
+[data-reveal="mask"] img[data-parallax] { transition: none; }
 
 /* ---------- photos: stock images toned into the violet stage ---------- */
 .photo { position: relative; border-radius: var(--radius); overflow: hidden; background: #1a0f30; }

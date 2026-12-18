@@ -315,17 +315,22 @@ const tmp = new THREE.Vector3();
 let visible = true;
 new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(hero);
 
+// Freeze the 3D as soon as the page starts scrolling: rendering the scene while the first
+// sheet slides over it saturates the GPU and both stutter. The canvas keeps showing its
+// last frame, and the animation resumes where it stopped once back at the top.
+const PAUSE_AT = 0.02; // hero progress (0 = top, 1 = fully covered), ~18px of scroll
+let clock = 0; // animation time: only advances while rendering
+
 function frame(now) {
   requestAnimationFrame(frame);
   timer.update(now);
-  // On phones, stop drawing the 3D once the first section covers most of the hero: the
-  // GPU is then free for the scroll itself (the uncovered strip is just background).
-  if (!visible || (window.__heroProgress || 0) >= (LITE ? 0.6 : 0.999)) {
+  if (!visible || (window.__heroProgress || 0) > PAUSE_AT) {
     return;
   }
   const rawDt = timer.getDelta();
   const dt = Math.min(rawDt, 1 / 20);
-  const t = timer.getElapsed();
+  clock += dt;
+  const t = clock;
   watchPerf(rawDt);
   intro = Math.min(1, t / 2.6);
   const introE = 1 - Math.pow(1 - intro, 4);
@@ -454,6 +459,24 @@ scene.traverse((o) => {
   }
 });
 await renderer.compileAsync(scene, camera);
+// The post-processing passes draw full-screen quads with their own shaders, which the
+// scene compile above never sees: compile those too, off the main thread where supported.
+if (composer) {
+  const passScene = new THREE.Scene();
+  const quad = new THREE.PlaneGeometry(2, 2);
+  const addMat = (m) => m && m.isMaterial && passScene.add(new THREE.Mesh(quad, m));
+  for (const pass of [...composer.passes, composer.copyPass]) {
+    for (const v of Object.values(pass)) {
+      if (Array.isArray(v)) v.forEach(addMat);
+      else addMat(v);
+    }
+  }
+  await renderer.compileAsync(passScene, camera);
+}
+// One full frame behind the loader: anything still unprepared (render-target allocation,
+// the mirror's pass, last shader links) is paid for here, not in the first visible frames.
+if (composer) composer.render(0);
+else renderer.render(scene, camera);
 requestAnimationFrame(() => {
   document.getElementById('loader').classList.add('done');
   document.body.classList.add('ready');
