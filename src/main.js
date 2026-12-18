@@ -328,10 +328,14 @@ function frame(now) {
     return;
   }
   const rawDt = timer.getDelta();
-  const dt = Math.min(rawDt, 1 / 20);
+  watchPerf(rawDt);
+  draw(Math.min(rawDt, 1 / 20));
+}
+
+/** Advances the scene by dt seconds and renders it. dt = 0 draws the current state. */
+function draw(dt) {
   clock += dt;
   const t = clock;
-  watchPerf(rawDt);
   intro = Math.min(1, t / 2.6);
   const introE = 1 - Math.pow(1 - intro, 4);
 
@@ -473,10 +477,10 @@ if (composer) {
   }
   await renderer.compileAsync(passScene, camera);
 }
-// One full frame behind the loader: anything still unprepared (render-target allocation,
-// the mirror's pass, last shader links) is paid for here, not in the first visible frames.
-if (composer) composer.render(0);
-else renderer.render(scene, camera);
+// One full frame behind the loader, laid out exactly like the first frame of the intro
+// (not the raw scene, where every product still sits at the origin): anything still
+// unprepared is paid for here, and the fading loader uncovers a correct picture.
+draw(0);
 requestAnimationFrame(() => {
   document.getElementById('loader').classList.add('done');
   document.body.classList.add('ready');
