@@ -6,3 +6,6 @@ dist
 *.docx
 .DS_Store
 .vercel
+# raw CAD/Blender exports; the site uses the optimized GLBs in public/models
+3D Models for website/
+3D Models for website.zip

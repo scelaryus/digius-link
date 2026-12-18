@@ -5,15 +5,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { STUDIO_BG, buildEnvironment, buildBackdrop, buildFloor, buildStage, blobShadowTexture } from './scene.js';
-import { createCharger } from './products/charger.js';
-import { createFlashDrive } from './products/flashdrive.js';
-import { createMouse } from './products/mouse.js';
+import { loadProduct } from './products/glb.js';
 import { createCable } from './products/cable.js';
 import { createPowerCord } from './products/powercord.js';
 
 const PRODUCTS = [
   {
-    make: createCharger,
+    make: () => loadProduct('/models/charger-18w.glb'),
     cat: 'Manufacturation',
     name: 'Chargeurs USB',
     size: 1.95,
@@ -21,20 +19,29 @@ const PRODUCTS = [
     spin: 0.55,
   },
   {
-    make: createFlashDrive,
+    make: () => loadProduct('/models/flashdrive-3-0.glb'),
     cat: 'Manufacturation',
     name: 'Clés USB',
-    size: 2.3,
-    pose: [0.55, 0, 0.32],
+    size: 2.0,
+    pose: [0.35, 0, 0.2],
     spin: 0.45,
   },
   {
-    make: createMouse,
+    make: () => loadProduct('/models/mouse-a1-wired.glb'),
     cat: 'Manufacturation',
     name: 'Souris',
-    size: 1.9,
+    size: 2.05,
     pose: [0.42, 0, 0.08],
     spin: 0.4,
+  },
+  {
+    // the faceted "mosaic" charger: modelled standing up, pins on top
+    make: () => loadProduct('/models/charger-12w.glb'),
+    cat: 'Manufacturation',
+    name: 'Chargeurs USB',
+    size: 1.75,
+    pose: [0.12, 0, 0.06],
+    spin: 0.5,
   },
   {
     make: createCable,
@@ -133,8 +140,10 @@ const _p = new THREE.Vector3();
 
 const shadowTex = blobShadowTexture();
 const N = PRODUCTS.length;
+// the product models are GLB files: fetch them all in parallel before building the carousel
+const objects = await Promise.all(PRODUCTS.map((def) => def.make()));
 const items = PRODUCTS.map((def, i) => {
-  const obj = def.make();
+  const obj = objects[i];
   const slot = new THREE.Group();
   const spinner = new THREE.Group();
   const pose = new THREE.Group();
@@ -363,17 +372,6 @@ function frame(now) {
     it.shadow.material.opacity = Math.min(1, p.s * 1.4) * (0.35 + 0.4 * fr) * introE;
   });
 
-  // flash drive cap breathes away from the plug
-  const cap = items[1].obj.userData.cap;
-  if (cap) {
-    const b = cap.userData.base;
-    cap.position.x = b.pos.x + Math.sin(t * 0.9) * 2.2;
-    cap.rotation.y = b.rot.y + Math.sin(t * 0.9) * 0.08;
-  }
-  // mouse wheel spins slowly
-  const wheel = items[2].obj.userData.wheel;
-  if (wheel) wheel.rotation.z -= dt * 1.4;
-
   // stage glow pulses
   const s = stage.userData;
   s.ring.material.color.setRGB(0.75, 0.45, 1.5);
@@ -447,8 +445,15 @@ function watchPerf(rawDt) {
 }
 
 // ---------------------------------------------------------------- go
-// compile everything before revealing to avoid hitches
-renderer.compile(scene, camera);
+// compile every shader and upload every model texture before revealing, so the intro
+// animation does not stutter on its first frames
+scene.traverse((o) => {
+  if (!o.isMesh) return;
+  for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+    for (const v of Object.values(m)) if (v && v.isTexture) renderer.initTexture(v);
+  }
+});
+await renderer.compileAsync(scene, camera);
 requestAnimationFrame(() => {
   document.getElementById('loader').classList.add('done');
   document.body.classList.add('ready');
